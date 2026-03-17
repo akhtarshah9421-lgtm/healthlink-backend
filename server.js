@@ -488,72 +488,6 @@ function extractNutritionFromUSDAFoods(foods, originalQuery) {
   }
 }
 
-/**
- * Get Indian food alternatives from local database
- * @param {string} foodName - Name of the food
- * @param {number} currentCalories - Current calorie value
- * @returns {Array} - Array of alternatives
- */
-function getIndianFoodAlternatives(foodName, currentCalories) {
-  const lowerName = foodName.toLowerCase();
-  const alternatives = [];
-  
-  // Find similar category foods with lower calories
-  const allFoods = Object.values(INDIAN_FOODS);
-  
-  // Try to find same category alternatives
-  const currentFood = allFoods.find(f => 
-    lowerName.includes(f.name.toLowerCase()) || 
-    f.name.toLowerCase().includes(lowerName)
-  );
-  
-  if (currentFood) {
-    // Find healthier alternatives in same category
-    const categoryFoods = allFoods.filter(f => 
-      f.category === currentFood.category && 
-      f.name !== currentFood.name &&
-      f.calories < currentFood.calories
-    );
-    
-    categoryFoods.sort((a, b) => a.calories - b.calories);
-    
-    categoryFoods.slice(0, 3).forEach(food => {
-      alternatives.push({
-        alt_name: food.name,
-        alt_calories: food.calories,
-        alt_protein: food.protein,
-        alt_carbs: food.carbs,
-        alt_fat: food.fat,
-        alt_fiber: food.fiber,
-        alt_sugar: food.sugar,
-        benefit: getHealthBenefit(food)
-      });
-    });
-  }
-  
-  // If no alternatives found, provide generic ones
-  if (alternatives.length === 0) {
-    const lowerCalorieOptions = allFoods
-      .filter(f => f.calories < currentCalories)
-      .sort((a, b) => a.calories - b.calories)
-      .slice(0, 3)
-      .map(food => ({
-        alt_name: food.name,
-        alt_calories: food.calories,
-        alt_protein: food.protein,
-        alt_carbs: food.carbs,
-        alt_fat: food.fat,
-        alt_fiber: food.fiber,
-        alt_sugar: food.sugar,
-        benefit: getHealthBenefit(food)
-      }));
-    
-    return lowerCalorieOptions;
-  }
-  
-  return alternatives;
-}
-
 // ==================== INDIAN FOOD DATABASE ====================
 
 const INDIAN_FOODS = {
@@ -843,23 +777,6 @@ function cleanOCRText(text) {
     .replace(/[^\w\s\-/.,():%\n@]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-// Get health benefit description
-function getHealthBenefit(food) {
-  const benefits = [];
-  
-  if (food.protein > 15) benefits.push("High in protein");
-  if (food.fat < 5) benefits.push("Low in fat");
-  if (food.fiber > 5) benefits.push("High in fiber");
-  if (food.sugar < 5) benefits.push("Low in sugar");
-  if (food.calories < 200) benefits.push("Low calorie");
-  
-  if (benefits.length === 0) {
-    return "Balanced nutritional profile";
-  }
-  
-  return benefits.join(", ");
 }
 
 // ==================== GROQ CHAT FUNCTIONS ====================
@@ -1453,14 +1370,6 @@ app.post("/api/scan", upload.single("photo"), async (req, res) => {
           }
         }
         
-        // Get healthier alternatives
-        if (result && result.calories) {
-          const indianAlternatives = getIndianFoodAlternatives(result.name, result.calories);
-          if (indianAlternatives.length > 0) {
-            alternatives = indianAlternatives;
-          }
-        }
-        
       } catch (logmealError) {
         console.error("❌ LogMeal error:", logmealError);
         
@@ -1537,7 +1446,6 @@ app.post("/api/scan", upload.single("photo"), async (req, res) => {
     res.json({
       success: true,
       result: result,
-      alternatives: alternatives,
       confidence: result?.confidence || 'low',
       match_method: result?.match_method || 'logmeal_recognition',
       message: scanType === 'food' ? "Food automatically detected!" : "Medicine scan complete"
@@ -1609,31 +1517,9 @@ app.post("/api/manual", async (req, res) => {
       };
     }
     
-    // Get healthier alternatives
-    let alternatives = [];
-    if (result.calories > 200) {
-      const lowerCalorieFoods = Object.values(INDIAN_FOODS)
-        .filter(food => food.calories < result.calories && food.category === result.category)
-        .sort((a, b) => a.calories - b.calories)
-        .slice(0, 3)
-        .map(food => ({
-          alt_name: food.name,
-          alt_calories: food.calories,
-          alt_protein: food.protein,
-          alt_carbs: food.carbs,
-          alt_fat: food.fat,
-          alt_fiber: food.fiber,
-          alt_sugar: food.sugar,
-          benefit: getHealthBenefit(food)
-        }));
-      
-      alternatives = lowerCalorieFoods;
-    }
-    
     res.json({
       success: true,
       result: result,
-      alternatives: alternatives,
       confidence: 'high',
       match_method: result.match_method
     });
